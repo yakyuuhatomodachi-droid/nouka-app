@@ -1576,11 +1576,11 @@ function renderInvoiceCustomerList() {
       <tbody>
         ${targetCustomers.map(c => {
           const custOrders = getInvoiceOrdersForCustomer(c.id, startDate, endDate);
-          const subtotal = custOrders.reduce((s, o) => s + computeAmount(o), 0);
-          const tax = custOrders.reduce((s, o) => {
-            const rate = (o.taxRate === 10) ? 0.10 : 0.08;
-            return s + Math.floor(computeAmount(o) * rate);
-          }, 0);
+          // 請求書PDFと同じ計算:税率ごとに合計してから、1回だけ切り捨てる
+          const byRate = { 8: 0, 10: 0 };
+          custOrders.forEach(o => { byRate[(o.taxRate === 10) ? 10 : 8] += computeAmount(o); });
+          const subtotal = byRate[8] + byRate[10];
+          const tax = Math.floor(byRate[8] * 0.08) + Math.floor(byRate[10] * 0.10);
           const total = subtotal + tax;
           return `
             <tr>
