@@ -252,6 +252,13 @@
   .item-total-name { font-size: 14px; font-weight: 500; color: var(--text-accent, var(--accent)); margin-bottom: 4px; }
   .item-total-qty { font-size: 17px; font-weight: 700; color: var(--accent); }
   .item-total-pieces { font-size: 13px; color: var(--text-secondary); margin-top: 2px; }
+  .method-total-box { border: 1.5px solid var(--border); border-radius: 10px; background: var(--surface); padding: 10px 14px; min-width: 220px; flex: 1 1 220px; max-width: 360px; }
+  .method-total-name { font-size: 14px; font-weight: 700; margin-bottom: 4px; }
+  .method-total-sum { font-size: 17px; font-weight: 700; color: var(--accent); }
+  .method-total-sum small { font-size: 13px; font-weight: 400; color: var(--text-secondary); margin-left: 4px; }
+  .method-total-line { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; padding: 3px 0; border-top: 1px dashed var(--border); }
+  .method-total-line:first-of-type { margin-top: 8px; }
+  .method-total-customers { font-size: 12px; color: var(--text-secondary); margin-top: 6px; }
   .month-table td.day-cell { cursor: pointer; }
   .month-table td.day-cell:hover { background: var(--accent-light); }
   .month-table td.today-col.day-cell:hover { background: var(--gold-light); }
@@ -425,6 +432,17 @@
         <select id="c-qty-display">
           <option value="box">箱数で表示(例: 10箱)</option>
           <option value="piece">個数で表示(例: 120個)</option>
+        </select>
+      </div>
+      <div class="field" style="margin-bottom: 10px; max-width: 260px;">
+        <label for="c-shipping-method">配送方法</label>
+        <select id="c-shipping-method">
+          <option value="">未設定</option>
+          <option value="ムロオ(選果場)">ムロオ(選果場)</option>
+          <option value="湯浅(選果場)">湯浅(選果場)</option>
+          <option value="佐川">佐川</option>
+          <option value="直接受取">直接受取</option>
+          <option value="その他">その他</option>
         </select>
       </div>
       <div class="error-text" id="c-error">取引先名を入力してください</div>
@@ -2409,7 +2427,7 @@ function renderCustomers() {
   }
   wrap.innerHTML = `
     <table class="data-table">
-      <thead><tr><th>並び順</th><th>取引先名</th><th>連絡先</th><th>配送期間</th><th>必要書類</th><th>メモ</th><th></th></tr></thead>
+      <thead><tr><th>並び順</th><th>取引先名</th><th>連絡先</th><th>配送期間</th><th>配送方法</th><th>必要書類</th><th>メモ</th><th></th></tr></thead>
       <tbody>
         ${customers.map((c, rowIdx) => {
           const docs = [c.needsDeliveryNote ? '納品書' : '', c.needsInvoice ? '請求書' : ''].filter(Boolean);
@@ -2422,6 +2440,7 @@ function renderCustomers() {
             <td data-label="取引先名">${escapeHtml(c.name)}</td>
             <td data-label="連絡先">${escapeHtml(c.contact || '')}</td>
             <td data-label="配送期間">${leadDaysLabel(c.leadDays)}</td>
+            <td data-label="配送方法">${c.shippingMethod ? escapeHtml(c.shippingMethod) : '-'}</td>
             <td data-label="必要書類">${docs.length > 0 ? escapeHtml(docs.join('・')) : '-'}</td>
             <td data-label="メモ">${escapeHtml(c.memo || '')}</td>
             <td class="row-actions">
@@ -2545,6 +2564,7 @@ function editCustomer(id) {
   document.getElementById('c-needs-invoice').checked = !!c.needsInvoice;
   document.getElementById('c-show-invoice-number').checked = c.showInvoiceNumber !== false;
   document.getElementById('c-qty-display').value = c.quantityUnit === 'piece' ? 'piece' : 'box';
+  document.getElementById('c-shipping-method').value = c.shippingMethod || '';
   const rows = itemSettingsToRows(c);
   renderItemSettingsRows(rows);
   document.getElementById('customer-form-heading').textContent = escapeHtml(c.name) + 'を編集';
@@ -2574,6 +2594,7 @@ document.getElementById('c-submit').addEventListener('click', async () => {
   const needsInvoice = document.getElementById('c-needs-invoice').checked;
   const showInvoiceNumber = document.getElementById('c-show-invoice-number').checked;
   const quantityUnit = document.getElementById('c-qty-display').value;
+  const shippingMethod = document.getElementById('c-shipping-method').value;
   const itemSettings = readItemSettingsFromDOM()
     .filter(r => r.item)
     .map(r => {
@@ -2589,7 +2610,7 @@ document.getElementById('c-submit').addEventListener('click', async () => {
   let savedCustomer;
   if (editingCustomerId) {
     const c = customers.find(x => x.id === editingCustomerId);
-    c.name = name; c.contact = contact; c.zip = zip; c.address = address; c.leadDays = leadDays; c.memo = memo; c.itemSettings = itemSettings; c.deliveryDays = deliveryDays; c.needsDeliveryNote = needsDeliveryNote; c.needsInvoice = needsInvoice; c.showInvoiceNumber = showInvoiceNumber; c.quantityUnit = quantityUnit;
+    c.name = name; c.contact = contact; c.zip = zip; c.address = address; c.leadDays = leadDays; c.memo = memo; c.itemSettings = itemSettings; c.deliveryDays = deliveryDays; c.needsDeliveryNote = needsDeliveryNote; c.needsInvoice = needsInvoice; c.showInvoiceNumber = showInvoiceNumber; c.quantityUnit = quantityUnit; c.shippingMethod = shippingMethod;
     delete c.prices;
     savedCustomer = c;
     editingCustomerId = null;
@@ -2598,7 +2619,7 @@ document.getElementById('c-submit').addEventListener('click', async () => {
     closeCustomerFormModal();
   } else {
     const maxOrder = customers.reduce((max, c) => Math.max(max, c.sortOrder || 0), 0);
-    savedCustomer = { id: uid(), name, contact, zip, address, leadDays, memo, itemSettings, deliveryDays, needsDeliveryNote, needsInvoice, showInvoiceNumber, quantityUnit, sortOrder: maxOrder + 1 };
+    savedCustomer = { id: uid(), name, contact, zip, address, leadDays, memo, itemSettings, deliveryDays, needsDeliveryNote, needsInvoice, showInvoiceNumber, quantityUnit, shippingMethod, sortOrder: maxOrder + 1 };
     customers.push(savedCustomer);
   }
   document.getElementById('c-name').value = '';
@@ -2612,6 +2633,7 @@ document.getElementById('c-submit').addEventListener('click', async () => {
   document.getElementById('c-needs-invoice').checked = false;
   document.getElementById('c-show-invoice-number').checked = true;
   document.getElementById('c-qty-display').value = 'box';
+  document.getElementById('c-shipping-method').value = '';
   renderItemSettingsRows([]);
   const ok = await saveCustomer(savedCustomer);
   showSaveModal(ok ? '取引先を保存しました' : '取引先の保存に失敗しました。もう一度お試しください');
@@ -3452,6 +3474,38 @@ function summarizeItemTotals(items) {
     .sort((a, b) => a.item.localeCompare(b.item, 'ja'));
 }
 
+const SHIPPING_METHODS = ['ムロオ(選果場)', '湯浅(選果場)', '佐川', '直接受取', 'その他'];
+
+// 配送方法ごとに、品目別の数量と個数をまとめる(items は groupItemQty の結果)
+function summarizeByShippingMethod(items) {
+  const groups = {};
+  items.forEach(i => {
+    const cust = customers.find(c => c.id === i.customerId);
+    const method = (cust && SHIPPING_METHODS.includes(cust.shippingMethod)) ? cust.shippingMethod : '未設定';
+    if (!groups[method]) groups[method] = { method, items: [], customerNames: [] };
+    groups[method].items.push(i);
+    if (!groups[method].customerNames.includes(i.customerName)) groups[method].customerNames.push(i.customerName);
+  });
+  const order = SHIPPING_METHODS.concat(['未設定']);
+  return order.filter(m => groups[m]).map(m => {
+    const g = groups[m];
+    const qtyByUnit = {};
+    let pieces = 0;
+    let allHavePieces = true;
+    g.items.forEach(i => {
+      qtyByUnit[i.unit] = (qtyByUnit[i.unit] || 0) + i.qty;
+      if (i.pieces !== null) pieces += i.pieces; else allHavePieces = false;
+    });
+    return {
+      method: m,
+      qtyText: Object.entries(qtyByUnit).map(([u, q]) => q + u).join(' + '),
+      pieces: allHavePieces ? pieces : null,
+      itemLines: summarizeItemTotals(g.items),
+      customerNames: g.customerNames
+    };
+  });
+}
+
 let todayOnlyDate = todayStr();
 
 function renderTodayOnly() {
@@ -3487,6 +3541,22 @@ function renderTodayOnly() {
             <div class="item-total-name">${escapeHtml(t.item)}</div>
             <div class="item-total-qty">${escapeHtml(t.qtyText)}</div>
             ${t.pieces !== null ? `<div class="item-total-pieces">${t.pieces}個</div>` : ''}
+          </div>
+        `).join('')}
+      </div>
+      <div class="item-totals-heading">配送方法ごとのトータル</div>
+      <div class="item-totals-wrap">
+        ${summarizeByShippingMethod(items).map(g => `
+          <div class="method-total-box">
+            <div class="method-total-name">${escapeHtml(g.method)}</div>
+            <div class="method-total-sum">${escapeHtml(g.qtyText)}${g.pieces !== null ? `<small>(${g.pieces}個)</small>` : ''}</div>
+            ${g.itemLines.map(t => `
+              <div class="method-total-line">
+                <span>${escapeHtml(t.item)}</span>
+                <span>${escapeHtml(t.qtyText)}${t.pieces !== null ? '(' + t.pieces + '個)' : ''}</span>
+              </div>
+            `).join('')}
+            <div class="method-total-customers">${g.customerNames.map(escapeHtml).join('、')}</div>
           </div>
         `).join('')}
       </div>
