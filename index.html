@@ -258,6 +258,7 @@
   .method-total-sum small { font-size: 13px; font-weight: 400; color: var(--text-secondary); margin-left: 4px; }
   .method-total-line { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; padding: 3px 0; border-top: 1px dashed var(--border); }
   .method-total-line:first-of-type { margin-top: 8px; }
+  .method-tag { display: inline-block; font-size: 11px; font-weight: 500; color: var(--accent); background: var(--accent-light); border-radius: 999px; padding: 2px 8px; margin-left: 6px; vertical-align: middle; }
   .method-total-customers { font-size: 12px; color: var(--text-secondary); margin-top: 6px; }
   .month-table td.day-cell { cursor: pointer; }
   .month-table td.day-cell:hover { background: var(--accent-light); }
@@ -3513,6 +3514,39 @@ function summarizeByShippingMethod(items) {
   });
 }
 
+// 取引先ごとに、品目別の数量と個数をまとめる(配送方法の順、同じ配送方法の中は取引先の並び順)
+function summarizeByCustomer(items) {
+  const groups = {};
+  items.forEach(i => {
+    if (!groups[i.customerId]) groups[i.customerId] = { customerId: i.customerId, customerName: i.customerName, items: [] };
+    groups[i.customerId].items.push(i);
+  });
+  const methodRank = (cid) => {
+    const cust = customers.find(c => c.id === cid);
+    const m = cust ? normalizeShippingMethod(cust.shippingMethod) : '';
+    const r = SHIPPING_METHODS.indexOf(m);
+    return r === -1 ? SHIPPING_METHODS.length : r;
+  };
+  return Object.values(groups)
+    .sort((a, b) => (methodRank(a.customerId) - methodRank(b.customerId)) || (getCustomerSortOrder(a.customerId) - getCustomerSortOrder(b.customerId)))
+    .map(g => {
+      const cust = customers.find(c => c.id === g.customerId);
+      const qtyByUnit = {};
+      let pieces = 0, allHavePieces = true;
+      g.items.forEach(i => {
+        qtyByUnit[i.unit] = (qtyByUnit[i.unit] || 0) + i.qty;
+        if (i.pieces !== null) pieces += i.pieces; else allHavePieces = false;
+      });
+      return {
+        customerName: g.customerName,
+        method: cust ? normalizeShippingMethod(cust.shippingMethod) : '',
+        qtyText: Object.entries(qtyByUnit).map(([u, q]) => q + u).join(' + '),
+        pieces: allHavePieces ? pieces : null,
+        itemLines: summarizeItemTotals(g.items)
+      };
+    });
+}
+
 let todayOnlyDate = todayStr();
 
 function renderTodayOnly() {
@@ -3564,6 +3598,21 @@ function renderTodayOnly() {
               </div>
             `).join('')}
             <div class="method-total-customers">${g.customerNames.map(escapeHtml).join('、')}</div>
+          </div>
+        `).join('')}
+      </div>
+      <div class="item-totals-heading">取引先ごとの詳細</div>
+      <div class="item-totals-wrap">
+        ${summarizeByCustomer(items).map(g => `
+          <div class="method-total-box">
+            <div class="method-total-name">${escapeHtml(g.customerName)}<span class="method-tag">${escapeHtml(g.method || '配送方法未設定')}</span></div>
+            <div class="method-total-sum">${escapeHtml(g.qtyText)}${g.pieces !== null ? `<small>(${g.pieces}個)</small>` : ''}</div>
+            ${g.itemLines.map(t => `
+              <div class="method-total-line">
+                <span>${escapeHtml(t.item)}</span>
+                <span>${escapeHtml(t.qtyText)}${t.pieces !== null ? '(' + t.pieces + '個)' : ''}</span>
+              </div>
+            `).join('')}
           </div>
         `).join('')}
       </div>
