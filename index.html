@@ -438,8 +438,9 @@
         <label for="c-shipping-method">配送方法</label>
         <select id="c-shipping-method">
           <option value="">未設定</option>
-          <option value="ムロオ(選果場)">ムロオ(選果場)</option>
-          <option value="湯浅(選果場)">湯浅(選果場)</option>
+          <option value="ムロオ(朝)">ムロオ(朝)</option>
+          <option value="ムロオ(昼)">ムロオ(昼)</option>
+          <option value="湯浅(朝)">湯浅(朝)</option>
           <option value="佐川">佐川</option>
           <option value="直接受取">直接受取</option>
           <option value="その他">その他</option>
@@ -2440,7 +2441,7 @@ function renderCustomers() {
             <td data-label="取引先名">${escapeHtml(c.name)}</td>
             <td data-label="連絡先">${escapeHtml(c.contact || '')}</td>
             <td data-label="配送期間">${leadDaysLabel(c.leadDays)}</td>
-            <td data-label="配送方法">${c.shippingMethod ? escapeHtml(c.shippingMethod) : '-'}</td>
+            <td data-label="配送方法">${normalizeShippingMethod(c.shippingMethod) ? escapeHtml(normalizeShippingMethod(c.shippingMethod)) : '-'}</td>
             <td data-label="必要書類">${docs.length > 0 ? escapeHtml(docs.join('・')) : '-'}</td>
             <td data-label="メモ">${escapeHtml(c.memo || '')}</td>
             <td class="row-actions">
@@ -2564,7 +2565,7 @@ function editCustomer(id) {
   document.getElementById('c-needs-invoice').checked = !!c.needsInvoice;
   document.getElementById('c-show-invoice-number').checked = c.showInvoiceNumber !== false;
   document.getElementById('c-qty-display').value = c.quantityUnit === 'piece' ? 'piece' : 'box';
-  document.getElementById('c-shipping-method').value = c.shippingMethod || '';
+  document.getElementById('c-shipping-method').value = normalizeShippingMethod(c.shippingMethod);
   const rows = itemSettingsToRows(c);
   renderItemSettingsRows(rows);
   document.getElementById('customer-form-heading').textContent = escapeHtml(c.name) + 'を編集';
@@ -3474,14 +3475,20 @@ function summarizeItemTotals(items) {
     .sort((a, b) => a.item.localeCompare(b.item, 'ja'));
 }
 
-const SHIPPING_METHODS = ['ムロオ(選果場)', '湯浅(選果場)', '佐川', '直接受取', 'その他'];
+const SHIPPING_METHODS = ['ムロオ(朝)', 'ムロオ(昼)', '湯浅(朝)', '佐川', '直接受取', 'その他'];
+
+// 旧い選択肢で保存されていた値の読み替え(ムロオは朝か昼か分からないので未設定に戻す)
+function normalizeShippingMethod(v) {
+  if (v === '湯浅(選果場)') return '湯浅(朝)';
+  return SHIPPING_METHODS.includes(v) ? v : '';
+}
 
 // 配送方法ごとに、品目別の数量と個数をまとめる(items は groupItemQty の結果)
 function summarizeByShippingMethod(items) {
   const groups = {};
   items.forEach(i => {
     const cust = customers.find(c => c.id === i.customerId);
-    const method = (cust && SHIPPING_METHODS.includes(cust.shippingMethod)) ? cust.shippingMethod : '未設定';
+    const method = (cust && normalizeShippingMethod(cust.shippingMethod)) || '未設定';
     if (!groups[method]) groups[method] = { method, items: [], customerNames: [] };
     groups[method].items.push(i);
     if (!groups[method].customerNames.includes(i.customerName)) groups[method].customerNames.push(i.customerName);
